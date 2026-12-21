@@ -22,19 +22,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val shizukuRequestCode = 1001
+    private var pageReady = false
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        refreshShizukuState()
+        pushLog("Binder alındı (onBinderReceived).")
+        refreshShizukuState(logDetails = true)
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
         pushStatus(false, "Shizuku servisi kapalı")
+        pushLog("Binder koptu (onBinderDead).")
     }
 
     private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == shizukuRequestCode) {
             val granted = grantResult == PackageManager.PERMISSION_GRANTED
-            val msg = if (granted) "Shizuku izni verildi" else "Shizuku izni reddedildi"
+            val msg = if (granted) "Shizuku izni verildi" else "Shizuku izni reddedildi ($grantResult)"
             pushStatus(granted, msg)
             pushLog(msg)
         }
@@ -55,7 +58,8 @@ class MainActivity : AppCompatActivity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    refreshShizukuState()
+                    pageReady = true
+                    refreshShizukuState(logDetails = true)
                 }
             }
             webChromeClient = WebChromeClient()
@@ -63,6 +67,13 @@ class MainActivity : AppCompatActivity() {
             loadUrl("file:///android_asset/index.html")
         }
         setContentView(webView)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pageReady) {
+            refreshShizukuState(logDetails = false)
+        }
     }
 
     override fun onDestroy() {
@@ -73,21 +84,26 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun refreshShizukuState() {
+    private fun refreshShizukuState(logDetails: Boolean = false) {
         val alive = try {
             Shizuku.pingBinder()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (logDetails) pushLog("pingBinder hata: ${t.message}")
             false
         }
+
         if (!alive) {
             pushStatus(false, "Shizuku bağlı değil")
+            if (logDetails) {
+                pushLog("Binder false: Shizuku servisi Running mi ve paket görünürlüğü açık mı kontrol et.")
+            }
             return
         }
 
-        val granted = try {
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        val version = try {
+            Shizuku.getVersion()
         } catch (_: Throwable) {
-            false
+            -1
         }
 
         val uid = try {
@@ -96,10 +112,19 @@ class MainActivity : AppCompatActivity() {
             -1
         }
 
+        val granted = try {
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        } catch (t: Throwable) {
+            if (logDetails) pushLog("checkSelfPermission hata: ${t.message}")
+            false
+        }
+
         if (granted) {
-            pushStatus(true, "Shizuku aktif (uid=$uid)")
+            pushStatus(true, "Shizuku aktif (uid=$uid, v=$version)")
+            if (logDetails) pushLog("İzin OK (uid=$uid, api=$version).")
         } else {
-            pushStatus(false, "Shizuku izni bekleniyor")
+            pushStatus(false, "Shizuku izni bekleniyor (v=$version)")
+            if (logDetails) pushLog("Binder aktif (v=$version), izin bekleniyor.")
         }
     }
 
@@ -111,7 +136,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pushStatus(ok: Boolean, msg: String) {
         runOnUiThread {
-            if (::webView.isInitialized) {
+            if (::webView.isInitialized && pageReady) {
                 webView.evaluateJavascript("window.onShizukuStatus($ok, '${escapeJs(msg)}');", null)
             }
         }
@@ -119,7 +144,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pushLog(msg: String) {
         runOnUiThread {
-            if (::webView.isInitialized) {
+            if (::webView.isInitialized && pageReady) {
                 webView.evaluateJavascript("window.onCommandLog('${escapeJs(msg)}');", null)
             }
         }
@@ -166,32 +191,42 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 val alive = try {
                     Shizuku.pingBinder()
-                } catch (_: Throwable) {
+                } catch (t: Throwable) {
+                    pushLog("pingBinder hata: ${t.message}")
                     false
                 }
+
                 if (!alive) {
-                    pushLog("Önce Shizuku servisini başlat.")
+                    pushLog("Binder false: Shizuku uygulamasını açıp servisin Running olduğunu doğrula.")
                     pushStatus(false, "Shizuku bağlı değil")
                     return@runOnUiThread
                 }
+
                 val granted = try {
                     Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-                } catch (_: Throwable) {
+                } catch (t: Throwable) {
+                    pushLog("checkSelfPermission hata: ${t.message}")
                     false
                 }
+
                 if (granted) {
-                    refreshShizukuState()
+                    refreshShizukuState(logDetails = true)
                     pushLog("Shizuku izni zaten verilmiş.")
                 } else {
-                    Shizuku.requestPermission(shizukuRequestCode)
-                    pushLog("Shizuku izin penceresi istendi.")
+                    try {
+                        val rationale = Shizuku.shouldShowRequestPermissionRationale()
+                        Shizuku.requestPermission(shizukuRequestCode)
+                        pushLog("İzin penceresi istendi (rationale=$rationale). Gelmezse Shizuku > İzin verilen uygulamalar'a bak.")
+                    } catch (t: Throwable) {
+                        pushLog("requestPermission hata: ${t.message}")
+                    }
                 }
             }
         }
 
         @JavascriptInterface
         fun checkShizukuStatus() {
-            refreshShizukuState()
+            refreshShizukuState(logDetails = true)
         }
 
         @JavascriptInterface
