@@ -4,7 +4,12 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.rekoo.pubgm" />
         <package android:name="com.tencent.ig" />
+        <package android:name="com.pubg.krmobile" />
+        <package android:name="com.vng.pubgmobile" />
+        <package android:name="com.pubg.imobile" />
+        <package android:name="com.tencent.iglite" />
     </queries>
 
     <application
