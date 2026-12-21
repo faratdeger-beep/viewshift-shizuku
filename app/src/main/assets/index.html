@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ViewShift Bridge</title>
+  <style>
+    :root {
+      --accent: #FACC15; --accent-ink: #141204; --accent-soft: rgba(250, 204, 21, 0.14);
+      --bg: #0B0D10; --surface: #14181F; --surface-2: #1C222B;
+      --border: rgba(255, 255, 255, 0.08); --text: #F4F6F8; --muted: #9AA4B2;
+      --ok: #22C55E; --warn: #F59E0B; --danger: #EF4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); padding: 16px 14px 28px;
+    }
+    .app { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .topbar, .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 15px;
+    }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 18px; }
+    .brand p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+    .card { display: flex; flex-direction: column; gap: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
+      padding: 6px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--danger); }
+    .title { margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    input {
+      width: 100%; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); padding: 10px 11px; font-size: 13px;
+    }
+    button {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      border-radius: 12px; padding: 11px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    button.accent { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+    .preset.active { border-color: var(--accent); background: var(--accent-soft); }
+    .raw-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 11px 12px; max-height: 180px; overflow-y: auto; color: var(--muted); white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">
+        <h1>ViewShift Bridge</h1>
+        <p>Shizuku izin &amp; pencere başlatıcı</p>
+      </div>
+      <button class="accent" id="openShizukuBtn" type="button">Shizuku Aç</button>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="badge"><span class="dot" id="statusDot"></span><span id="statusText">Kontrol ediliyor</span></div>
+        <button id="checkBtn" type="button">Durum</button>
+      </div>
+      <button class="accent" id="reqPermBtn" type="button">Shizuku İzni İste</button>
+    </div>
+
+    <div class="card">
+      <p class="title">Oran &amp; Pencere Başlatma</p>
+      <div class="grid3" id="ratioGrid"></div>
+      <input id="pkgInput" type="text" value="com.tencent.ig" placeholder="Paket adı (ör. com.tencent.ig)" />
+      <div class="grid2">
+        <button class="accent" id="launchSplitBtn" type="button">Split / Oran ile Başlat</button>
+        <button id="stopSplitBtn" type="button">Pencereyi Sıfırla</button>
+      </div>
+      <div class="raw-row">
+        <input id="rawCmdInput" type="text" placeholder="wm size" autocomplete="off" />
+        <button id="sendRawBtn" type="button">Gönder</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="title">Kayıt</p>
+      <div class="log" id="logBox">Hazır.</div>
+    </div>
+  </div>
+
+  <script>
+    const RATIOS = [
+      { id: "4_3", label: "4:3", ratio: 1.33 },
+      { id: "3_2", label: "3:2", ratio: 1.50 },
+      { id: "16_10", label: "16:10", ratio: 1.60 },
+      { id: "16_9", label: "16:9", ratio: 1.78 },
+      { id: "2_1", label: "2:1", ratio: 2.00 },
+      { id: "full", label: "Tam", ratio: 0 }
+    ];
+    let selectedRatio = RATIOS[0];
+
+    const log = (msg) => {
+      const box = document.getElementById("logBox");
+      box.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + box.textContent;
+    };
+
+    window.addEventListener("error", (e) => log("JS Hatası: " + e.message));
+    window.onCommandLog = (msg) => log(msg);
+    window.onShizukuStatus = (ok, msg) => {
+      document.getElementById("statusDot").className = "dot " + (ok ? "ok" : "err");
+      document.getElementById("statusText").textContent = msg || (ok ? "Shizuku aktif" : "Bağlı değil");
+    };
+
+    const bridge = (fn, ...args) => {
+      if (window.AndroidBridge && typeof window.AndroidBridge[fn] === "function") {
+        window.AndroidBridge[fn](...args);
+      } else {
+        log("AndroidBridge bulunamadı.");
+      }
+    };
+
+    const renderRatios = () => {
+      const grid = document.getElementById("ratioGrid");
+      grid.innerHTML = "";
+      RATIOS.forEach((r) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "preset" + (selectedRatio.id === r.id ? " active" : "");
+        b.textContent = r.label;
+        b.onclick = () => {
+          selectedRatio = r;
+          renderRatios();
+          log("Seçili oran: " + r.label);
+        };
+        grid.appendChild(b);
+      });
+    };
+
+    document.getElementById("openShizukuBtn").onclick = () => bridge("openShizukuApp");
+    document.getElementById("checkBtn").onclick = () => bridge("checkShizukuStatus");
+    document.getElementById("reqPermBtn").onclick = () => bridge("requestShizuku");
+    document.getElementById("launchSplitBtn").onclick = () => {
+      const pkg = document.getElementById("pkgInput").value.trim();
+      if (!pkg) return log("Paket adı gir.");
+      bridge("launchWithAspectSplit", pkg, selectedRatio.ratio);
+    };
+    document.getElementById("stopSplitBtn").onclick = () => bridge("resetWindowOverride");
+
+    const sendRaw = () => {
+      const cmd = document.getElementById("rawCmdInput").value.trim();
+      if (!cmd) return;
+      if (!/^wm(\s|$)/i.test(cmd)) return log("Yalnızca wm komutları gönderilebilir.");
+      bridge("runCommand", cmd);
+    };
+    document.getElementById("sendRawBtn").onclick = sendRaw;
+    document.getElementById("rawCmdInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendRaw();
+    });
+
+    renderRatios();
+  </script>
+</body>
+</html>
