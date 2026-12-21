@@ -74,7 +74,8 @@
     <div class="card">
       <p class="title">Oran &amp; Pencere Başlatma</p>
       <div class="grid3" id="ratioGrid"></div>
-      <input id="pkgInput" type="text" value="com.tencent.ig" placeholder="Paket adı (ör. com.tencent.ig)" />
+      <div class="grid3" id="pkgPresetGrid"></div>
+      <input id="pkgInput" type="text" value="com.rekoo.pubgm" placeholder="Paket adı (ör. com.rekoo.pubgm)" />
       <div class="grid2">
         <button class="accent" id="launchSplitBtn" type="button">Split / Oran ile Başlat</button>
         <button id="stopSplitBtn" type="button">Pencereyi Sıfırla</button>
@@ -99,6 +100,14 @@
       { id: "16_9", label: "16:9", ratio: 1.78 },
       { id: "2_1", label: "2:1", ratio: 2.00 },
       { id: "full", label: "Tam", ratio: 0 }
+    ];
+    const PKG_PRESETS = [
+      { label: "Taiwan", pkg: "com.rekoo.pubgm" },
+      { label: "Global", pkg: "com.tencent.ig" },
+      { label: "Korea", pkg: "com.pubg.krmobile" },
+      { label: "Vietnam", pkg: "com.vng.pubgmobile" },
+      { label: "BGMI", pkg: "com.pubg.imobile" },
+      { label: "Lite", pkg: "com.tencent.iglite" }
     ];
     let selectedRatio = RATIOS[0];
 
@@ -139,6 +148,24 @@
       });
     };
 
+    const renderPkgPresets = () => {
+      const grid = document.getElementById("pkgPresetGrid");
+      const input = document.getElementById("pkgInput");
+      grid.innerHTML = "";
+      PKG_PRESETS.forEach((item) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "preset" + (input.value.trim() === item.pkg ? " active" : "");
+        b.textContent = item.label;
+        b.onclick = () => {
+          input.value = item.pkg;
+          renderPkgPresets();
+          log("Paket seçildi: " + item.pkg);
+        };
+        grid.appendChild(b);
+      });
+    };
+
     document.getElementById("openShizukuBtn").onclick = () => bridge("openShizukuApp");
     document.getElementById("checkBtn").onclick = () => bridge("checkShizukuStatus");
     document.getElementById("reqPermBtn").onclick = () => bridge("requestShizuku");
@@ -161,6 +188,7 @@
     });
 
     renderRatios();
+    renderPkgPresets();
   </script>
 </body>
 </html>
