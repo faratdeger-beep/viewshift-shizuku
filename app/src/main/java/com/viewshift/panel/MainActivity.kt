@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
         if (!alive) {
             pushStatus(false, "Shizuku bağlı değil")
             if (logDetails) {
-                pushLog("Binder false: Shizuku servisi Running mi ve paket görünürlüğü açık mı kontrol et.")
+                pushLog("Binder false: Shizuku servisi Running mi kontrol et.")
             }
             return
         }
@@ -216,7 +216,7 @@ class MainActivity : AppCompatActivity() {
                     try {
                         val rationale = Shizuku.shouldShowRequestPermissionRationale()
                         Shizuku.requestPermission(shizukuRequestCode)
-                        pushLog("İzin penceresi istendi (rationale=$rationale). Gelmezse Shizuku > İzin verilen uygulamalar'a bak.")
+                        pushLog("İzin penceresi istendi (rationale=$rationale).")
                     } catch (t: Throwable) {
                         pushLog("requestPermission hata: ${t.message}")
                     }
